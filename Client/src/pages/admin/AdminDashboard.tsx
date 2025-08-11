@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState , useEffect} from 'react';
 import { Routes, Route, Link, useLocation } from 'react-router-dom';
 import { 
   BarChart3, 
@@ -7,14 +7,15 @@ import {
   TreePine, 
   Settings, 
   Plus,
-  TrendingUp,
   DollarSign,
   Package,
   Leaf
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import axios from 'axios'; // Make sure axios is installed
 
-// Admin Components
+
+// Admin Overview
 function AdminOverview() {
   const stats = [
     { label: 'Total Revenue', value: '$24,580', change: '+12.5%', icon: DollarSign, color: 'text-green-600' },
@@ -100,12 +101,48 @@ function AdminOverview() {
   );
 }
 
+// Admin User 
+
+type UserType = {
+  _id: string;
+  name: string;
+  email: string;
+  role: string;
+  status?: string;
+  createdAt: string;
+};
+
 function AdminUsers() {
-  const users = [
-    { id: 1, name: 'John Doe', email: 'john@example.com', role: 'User', status: 'Active', joined: '2024-01-15' },
-    { id: 2, name: 'Jane Smith', email: 'jane@example.com', role: 'User', status: 'Active', joined: '2024-02-20' },
-    { id: 3, name: 'Admin User', email: 'admin@zeituna.com', role: 'Admin', status: 'Active', joined: '2023-12-01' }
-  ];
+  const [users, setUsers] = useState<UserType[]>([]);
+  const [showModal, setShowModal] = useState(false);
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: 'user',
+  });
+
+  const [editUser, setEditUser] = useState<UserType | null>(null);
+  const [editFormData, setEditFormData] = useState({
+    name: '',
+    email: '',
+    role: 'user',
+  });
+
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchUsers = async () => {
+      try {
+        const res = await axios.get('http://localhost:7000/api/admin/users');
+        setUsers(res.data.data);
+      } catch (err) {
+        console.error('Error fetching users:', err);
+      }
+    };
+
+    fetchUsers();
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -114,11 +151,21 @@ function AdminUsers() {
           <h1 className="text-2xl font-bold text-gray-900">User Management</h1>
           <p className="text-gray-600">Manage platform users and their permissions</p>
         </div>
-        <button className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center">
+        <button
+          onClick={() => setShowModal(true)}
+          className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center"
+        >
           <Plus className="w-4 h-4 mr-2" />
           Add User
         </button>
       </div>
+
+      {feedbackMessage && (
+        <div className="bg-blue-100 text-blue-800 px-4 py-2 rounded-md shadow-sm mb-4">
+          {feedbackMessage}
+        </div>
+      )}
+
 
       <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
         <div className="overflow-x-auto">
@@ -134,7 +181,7 @@ function AdminUsers() {
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
               {users.map((user) => (
-                <tr key={user.id} className="hover:bg-gray-50">
+                <tr key={user._id} className="hover:bg-gray-50">
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div>
                       <div className="text-sm font-medium text-gray-900">{user.name}</div>
@@ -143,22 +190,62 @@ function AdminUsers() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                      user.role === 'Admin' ? 'bg-purple-100 text-purple-800' : 'bg-gray-100 text-gray-800'
+                      user.role === 'admin' ? 'bg-purple-100 text-purple-800' : 'bg-gray-100 text-gray-800'
                     }`}>
-                      {user.role}
+                      {user.role.charAt(0).toUpperCase() + user.role.slice(1)}
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">
-                      {user.status}
+                      {user.status || 'Active'}
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {new Date(user.joined).toLocaleDateString()}
+                    {new Date(user.createdAt).toLocaleDateString()}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                    <button className="text-green-600 hover:text-green-900 mr-3">Edit</button>
-                    <button className="text-red-600 hover:text-red-900">Delete</button>
+                    <button
+                      className="text-green-600 hover:text-green-900 mr-3"
+                      onClick={() => {
+                        setEditUser(user);
+                        setEditFormData({
+                          name: user.name,
+                          email: user.email,
+                          role: user.role,
+                        });
+                      }}
+                    >
+                      Edit
+                  </button>
+                  <button
+                    className="text-red-600 hover:text-red-900"
+                    onClick={async () => {
+                      const confirmed = window.confirm(
+                        `Are you sure you want to delete "${user.name}"?\nThis action cannot be undone.`
+                      );
+                      if (!confirmed) return;
+
+                      try {
+                        await axios.delete(`http://localhost:7000/api/admin/users/${user._id}`);
+                        setUsers((prev) => prev.filter((u) => u._id !== user._id));
+                        setFeedbackMessage(`✅ ${user.name} has been deleted successfully.`);
+                      } catch (err: unknown) {
+                        if (axios.isAxiosError(err)) {
+                          setFeedbackMessage(
+                            `❌ Could not delete ${user.name}. ${
+                              err.response?.data?.error || 'Please try again later.'
+                            }`
+                          );
+                        } else {
+                          setFeedbackMessage('❌ An unexpected error occurred. Try again later.');
+                        }
+                      }
+
+                      setTimeout(() => setFeedbackMessage(null), 4000); // Message disappears after 4s
+                    }}
+                  >
+                    Delete
+                  </button>
                   </td>
                 </tr>
               ))}
@@ -166,87 +253,462 @@ function AdminUsers() {
           </table>
         </div>
       </div>
+
+      {/* Add User Modal */}
+      {showModal && (
+        <div className="fixed inset-0 flex items-center justify-center z-50 bg-black bg-opacity-40">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h2 className="text-xl font-semibold mb-4">Add New User</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  const res = await axios.post('http://localhost:7000/api/admin/users', formData);
+                  setUsers((prev) => [...prev, res.data.data]);
+                  setShowModal(false);
+                  setFormData({ name: '', email: '', password: '', role: 'user' });
+                } catch (error) {
+                  console.error('Failed to add user:', error);
+                }
+              }}
+              className="space-y-4"
+            >
+              <input
+                type="text"
+                placeholder="Name"
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                className="w-full border rounded px-3 py-2"
+                required
+              />
+              <input
+                type="email"
+                placeholder="Email"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                className="w-full border rounded px-3 py-2"
+                required
+              />
+              <input
+                type="password"
+                placeholder="Password"
+                value={formData.password}
+                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                className="w-full border rounded px-3 py-2"
+                required
+              />
+              <select
+                value={formData.role}
+                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                className="w-full border rounded px-3 py-2"
+              >
+                <option value="user">User</option>
+                <option value="admin">Admin</option>
+                <option value="farmer">Farmer</option>
+              </select>
+
+              <div className="flex justify-end space-x-2">
+                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 rounded bg-gray-200">Cancel</button>
+                <button type="submit" className="px-4 py-2 rounded bg-green-600 text-white hover:bg-green-700">Add</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit User Modal */}
+      {editUser && (
+        <div className="fixed inset-0 flex items-center justify-center z-50 bg-black bg-opacity-40">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h2 className="text-xl font-semibold mb-4">Edit User</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  const res = await axios.put(
+                    `http://localhost:7000/api/admin/users/${editUser._id}/role`,
+                    { role: editFormData.role }
+                  );
+
+                  setUsers((prev) =>
+                    prev.map((u) =>
+                      u._id === editUser._id ? { ...u, role: res.data.data.role } : u
+                    )
+                  );
+                  setEditUser(null);
+                } catch (error) {
+                  console.error('Failed to update user:', error);
+                }
+              }}
+              className="space-y-4"
+            >
+              <input
+                type="text"
+                value={editFormData.name}
+                disabled
+                className="w-full border rounded px-3 py-2 bg-gray-100"
+              />
+              <input
+                type="email"
+                value={editFormData.email}
+                disabled
+                className="w-full border rounded px-3 py-2 bg-gray-100"
+              />
+              <select
+                value={editFormData.role}
+                onChange={(e) => setEditFormData({ ...editFormData, role: e.target.value })}
+                className="w-full border rounded px-3 py-2"
+              >
+                <option value="user">User</option>
+                <option value="admin">Admin</option>
+                <option value="farmer">Farmer</option>
+              </select>
+
+              <div className="flex justify-end space-x-2">
+                <button type="button" onClick={() => setEditUser(null)} className="px-4 py-2 rounded bg-gray-200">Cancel</button>
+                <button type="submit" className="px-4 py-2 rounded bg-green-600 text-white hover:bg-green-700">Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
+// Admin Product
+type Product = {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  stock: number;
+  status: 'Active' | 'Out of Stock';
+};
+
+interface ServerProduct {
+  _id: string;
+  name: string;
+  category: string;
+  price: number;
+  availableQty: number;
+  inStock: boolean;
+}
+
+type FormData = {
+  name: string;
+  category: string;
+  price: string;
+  stock: string;
+  status: 'Active' | 'Out of Stock';
+};
+
 function AdminProducts() {
-  const products = [
-    { id: 1, name: 'Organic Olive Oil', category: 'Organic', price: 24.99, stock: 45, status: 'Active' },
-    { id: 2, name: 'Handwoven Basket', category: 'Handmade', price: 45.00, stock: 12, status: 'Active' },
-    { id: 3, name: 'Eco Soap Set', category: 'Eco-Friendly', price: 18.50, stock: 0, status: 'Out of Stock' }
-  ];
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  const [showModal, setShowModal] = useState<boolean>(false);
+  const [isEditing, setIsEditing] = useState<boolean>(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const [form, setForm] = useState<FormData>({
+    name: '',
+    category: 'olive_oil',
+    price: '',
+    stock: '',
+    status: 'Active',
+  });
+
+  useEffect(() => {
+    const fetchProducts = async () => {
+      try {
+        const res = await axios.get('http://localhost:7000/api/admin/products');
+
+        // Type-safe mapping
+        const formatted = res.data.data.map((p: ServerProduct): Product => ({
+          id: p._id,
+          name: p.name,
+          category: p.category,
+          price: p.price,
+          stock: p.availableQty,
+          status: p.inStock ? 'Active' : 'Out of Stock',
+        }));
+        setProducts(formatted);
+      } catch (err: unknown) {
+        if (err instanceof Error) {
+          console.error('❌ Failed to fetch products:', err.message);
+        } else {
+          console.error('❌ Unknown error while fetching products:', err);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchProducts();
+  }, []);
+
+  const resetForm = () => {
+    setForm({
+      name: '',
+      category: 'olive_oil',
+      price: '',
+      stock: '',
+      status: 'Active',
+    });
+    setIsEditing(false);
+    setEditingId(null);
+  };
+
+  const handleAdd = async () => {
+    try {
+      const payload = {
+        name: form.name,
+        description: 'Temporary description',
+        price: parseFloat(form.price),
+        availableQty: parseInt(form.stock),
+        inStock: form.status === 'Active',
+        category: form.category,
+        images: ['https://via.placeholder.com/150'],
+      };
+
+      const res = await axios.post('http://localhost:7000/api/admin/products', payload);
+
+      const newProduct: Product = {
+        id: res.data.data._id,
+        name: res.data.data.name,
+        category: res.data.data.category,
+        price: res.data.data.price,
+        stock: res.data.data.availableQty,
+        status: res.data.data.inStock ? 'Active' : 'Out of Stock',
+      };
+
+      setProducts((prev) => [...prev, newProduct]);
+      setShowModal(false);
+      resetForm();
+      alert('✅ Product added successfully!');
+    } catch (err: unknown) {
+      if (err instanceof Error) {
+        console.error('❌ Failed to add product:', err.message);
+        alert('❌ Failed to add product: ' + err.message);
+      }
+    }
+  };
+
+  const handleEdit = async () => {
+    try {
+      const payload = {
+        name: form.name,
+        price: parseFloat(form.price),
+        availableQty: parseInt(form.stock),
+        inStock: form.status === 'Active',
+        category: form.category,
+      };
+
+      const res = await axios.put(`http://localhost:7000/api/admin/products/${editingId}`, payload);
+
+      const updated: Product = {
+        id: res.data.data._id,
+        name: res.data.data.name,
+        category: res.data.data.category,
+        price: res.data.data.price,
+        stock: res.data.data.availableQty,
+        status: res.data.data.inStock ? 'Active' : 'Out of Stock',
+      };
+
+      setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      setShowModal(false);
+      resetForm();
+      alert('✅ Product updated successfully!');
+    } catch (err: unknown) {
+      if (err instanceof Error) {
+        console.error('❌ Failed to update product:', err.message);
+        alert('❌ Failed to update product: ' + err.message);
+      }
+    }
+  };
+
+  const openEditModal = (product: Product) => {
+    setForm({
+      name: product.name,
+      category: product.category,
+      price: product.price.toString(),
+      stock: product.stock.toString(),
+      status: product.status,
+    });
+    setIsEditing(true);
+    setEditingId(product.id);
+    setShowModal(true);
+  };
+
+    // ✅ Delete product
+  const handleDelete = async (id: string) => {
+    const confirmDelete = window.confirm('Are you sure you want to delete this product?');
+    if (!confirmDelete) return;
+
+    try {
+      await axios.delete(`http://localhost:7000/api/admin/products/${id}`);
+      setProducts((prev) => prev.filter((p) => p.id !== id));
+      alert('🗑️ Product deleted successfully!');
+      // ❗ TODO: Come back and fix this export issue
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } catch (err: any) {
+      console.error('❌ Failed to delete product:', err.message);
+      alert('❌ Failed to delete product: ' + err.message);
+    }
+  };
+
+
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Product Management</h1>
           <p className="text-gray-600">Manage your marketplace products</p>
         </div>
-        <button className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center">
+        <button
+          onClick={() => {
+            setShowModal(true);
+            resetForm();
+          }}
+          className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 flex items-center"
+        >
           <Plus className="w-4 h-4 mr-2" />
           Add Product
         </button>
       </div>
 
+      {/* Modal */}
+      {showModal && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg w-full max-w-md">
+            <h2 className="text-xl font-semibold mb-4">{isEditing ? 'Edit Product' : 'Add New Product'}</h2>
+
+            <input placeholder="Name" className="w-full border mb-2 px-3 py-2 rounded" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <select className="w-full border mb-2 px-3 py-2 rounded" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+              <option value="olive_oil">Olive Oil</option>
+              <option value="handicraft">Handicraft</option>
+            </select>
+            <input placeholder="Price" type="number" className="w-full border mb-2 px-3 py-2 rounded" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
+            <input placeholder="Stock" type="number" className="w-full border mb-2 px-3 py-2 rounded" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} />
+            <select
+              className="w-full border mb-4 px-3 py-2 rounded"
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value as 'Active' | 'Out of Stock' })}
+            >
+              <option value="Active">Active</option>
+              <option value="Out of Stock">Out of Stock</option>
+            </select>
+
+            <div className="flex justify-end gap-3">
+              <button onClick={() => { setShowModal(false); resetForm(); }} className="px-4 py-2 rounded bg-gray-200">Cancel</button>
+              <button onClick={isEditing ? handleEdit : handleAdd} className="px-4 py-2 rounded bg-green-600 text-white">
+                {isEditing ? 'Update' : 'Add'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Product Table */}
       <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stock</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {products.map((product) => (
-                <tr key={product.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm font-medium text-gray-900">{product.name}</div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
-                      {product.category}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    ${product.price}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {product.stock}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                      product.status === 'Active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                    }`}>
-                      {product.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                    <button className="text-green-600 hover:text-green-900 mr-3">Edit</button>
-                    <button className="text-red-600 hover:text-red-900">Delete</button>
-                  </td>
+          {loading ? (
+            <p className="p-4">Loading products...</p>
+          ) : (
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Product</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Category</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Price</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Stock</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {products.map((product) => (
+                  <tr key={product.id} className="hover:bg-gray-50">
+                    <td className="px-6 py-4">{product.name}</td>
+                    <td className="px-6 py-4">{product.category}</td>
+                    <td className="px-6 py-4">₪{product.price}</td>
+                    <td className="px-6 py-4">{product.stock}</td>
+                    <td className="px-6 py-4">
+                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${product.status === 'Active' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                        {product.status}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium">
+                      <button onClick={() => openEditModal(product)} className="text-green-600 hover:text-green-900 mr-3">Edit</button>
+                      <button onClick={() => handleDelete(product.id)}className="text-red-600 hover:text-red-900">Delete</button>
+
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
+// AdminTree
+
+interface Tree {
+  _id: string;
+  name: string;
+  location: string;
+  adopters: number;
+  maxAdopters: number;
+  status: string;
+}
+
 function AdminTrees() {
-  const trees = [
-    { id: 1, name: 'Mediterranean Oak "Sophia"', location: 'Sierra Nevada, Spain', adopters: 8, maxAdopters: 10, status: 'Available' },
-    { id: 2, name: 'Pine Forest Guardian "Atlas"', location: 'Tuscany, Italy', adopters: 12, maxAdopters: 15, status: 'Available' },
-    { id: 3, name: 'Olive Heritage "Luna"', location: 'Andalusia, Spain', adopters: 8, maxAdopters: 8, status: 'Fully Adopted' }
-  ];
+  const [trees, setTrees] = useState<Tree[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showAddForm, setShowAddForm] = useState(false);
+
+
+  useEffect(() => {
+    const fetchTrees = async () => {
+      try {
+        const { data } = await axios.get('/api/admin/trees');
+        setTrees(data.trees || []);
+      } catch (error) {
+        console.error('Failed to fetch trees:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchTrees();
+  }, []);
+
+  const [name, setName] = useState('');
+  const [location, setLocation] = useState('');
+  const [adopters, setAdopters] = useState(0);
+  const [maxAdopters, setMaxAdopters] = useState(0);
+  const [status, setStatus] = useState('');
+
+  const handleAddTree = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const response = await axios.post('/api/admin/trees', {
+        name, location, adopters, maxAdopters, status
+      });
+      console.log('Tree added:', response.data);
+
+      // Optional: reload trees list
+      setShowAddForm(false);
+    } catch (err) {
+      console.error('Error adding tree:', err);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -255,14 +717,38 @@ function AdminTrees() {
           <h1 className="text-2xl font-bold text-gray-900">Tree Management</h1>
           <p className="text-gray-600">Manage trees available for adoption</p>
         </div>
-        <button className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center">
+        <button
+          onClick={() => setShowAddForm(true)}
+          className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center"
+        >
           <Plus className="w-4 h-4 mr-2" />
           Add Tree
         </button>
       </div>
 
+      {showAddForm && (
+        <form
+          onSubmit={handleAddTree}
+          className="bg-gray-100 p-4 rounded-md space-y-3 mt-4"
+        >
+          <input type="text" placeholder="Name" onChange={e => setName(e.target.value)} className="w-full p-2 border rounded" required />
+          <input type="text" placeholder="Location" onChange={e => setLocation(e.target.value)} className="w-full p-2 border rounded" required />
+          <input type="number" placeholder="Adopters" onChange={e => setAdopters(+e.target.value)} className="w-full p-2 border rounded" required />
+          <input type="number" placeholder="Max Adopters" onChange={e => setMaxAdopters(+e.target.value)} className="w-full p-2 border rounded" required />
+          <select onChange={e => setStatus(e.target.value)} className="w-full p-2 border rounded" required>
+            <option value="">Select Status</option>
+            <option value="Available">Available</option>
+            <option value="Fully Adopted">Fully Adopted</option>
+          </select>
+          <button type="submit" className="bg-green-600 text-white px-4 py-2 rounded">Submit</button>
+        </form>
+      )}
+
+
       <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
         <div className="overflow-x-auto">
+
+          
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
@@ -275,7 +761,7 @@ function AdminTrees() {
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
               {trees.map((tree) => (
-                <tr key={tree.id} className="hover:bg-gray-50">
+                <tr key={tree._id} className="hover:bg-gray-50">
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-gray-900">{tree.name}</div>
                   </td>
@@ -292,9 +778,9 @@ function AdminTrees() {
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                      tree.status === 'Available' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'
-                    }`}>
+                  <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                    tree.status === 'Available' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'
+                  }`}>
                       {tree.status}
                     </span>
                   </td>

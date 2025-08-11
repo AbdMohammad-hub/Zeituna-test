@@ -43,7 +43,8 @@ const productSchema = new mongoose.Schema({
   },
   images: [{
     type: String,
-    required: [true, 'Please add at least one image']
+    // [false, 'Please add at least one image']
+    required: false
   }],
   category: {
     type: String,

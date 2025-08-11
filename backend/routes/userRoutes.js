@@ -9,6 +9,7 @@ const {
   getUserTransactions,
   getUserTokenBalance,
   getUserTrees,
+  getAllUsers 
 } = require('../controllers/userController');
 
 const { protect } = require('../middleware/auth');
@@ -33,5 +34,11 @@ router.get('/token-balance', getUserTokenBalance);
 // @route   GET /api/users/my-trees
 // @desc    Get trees user adopted or planted
 router.get('/my-trees', getUserTrees);
+
+// @route   GET /api/users
+// @desc    Get all users
+// @access  Admin (for now just protected)
+router.get('/', protect, getAllUsers);
+
 
 module.exports = router;

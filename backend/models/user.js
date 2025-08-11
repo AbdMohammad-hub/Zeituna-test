@@ -33,7 +33,7 @@ const userSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ['user', 'admin'],
+    enum: ['user', 'admin'], // ✅ MUST include 'farmer'
     default: 'user'
   },
   // MetaMask-related (optional)
